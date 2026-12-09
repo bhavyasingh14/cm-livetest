@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5ed">
+  <title>Archive | CineMandali</title>
+  <meta name="description" content="Catch up on previous CineMandali Bollywood connections puzzles. Choose a date and play a past show.">
+  <link rel="canonical" href="https://cinemandali.org/archive/">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../fonts.css">
+  <link rel="stylesheet" href="../cm-pages.css?v=1">
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="page-header">
+    <a class="wordmark" href="../">Cine<em>Mandali</em></a>
+    <nav class="page-nav" aria-label="Main navigation">
+      <a href="../">Play today</a>
+      <a href="../archive/" aria-current="page">Archive</a>
+      <a href="../about/">About</a>
+      <a href="../privacy/">Privacy</a>
+    </nav>
+  </header>
+  <main class="page-main" id="content">
+    <section class="paper-panel" aria-labelledby="archiveHeading">
+      <p class="eyebrow">The back catalogue</p>
+      <h1 id="archiveHeading">Missed a show?</h1>
+      <p class="intro">There is always another connection to find. Pick a date and catch up on a previous puzzle.</p>
+      <div class="archive-tools">
+        <div>
+          <label for="archiveMonth">Choose a month</label>
+          <select id="archiveMonth" disabled>
+            <option value="">All months</option>
+          </select>
+        </div>
+        <a href="../">Play today's puzzle →</a>
+      </div>
+      <p id="archiveProgress" class="small-note">Progress is saved on this browser and device.</p>
+      <p id="archiveStatus" class="small-note" role="status">Loading the archive…</p>
+      <button id="archiveRetry" class="button" type="button" hidden>Try again</button>
+      <p id="archiveEmpty" hidden>No puzzles are available for this month yet.</p>
+      <div id="archiveGrid" class="archive-grid"></div>
+      <noscript><p>Please enable JavaScript to load the puzzle archive. You can still <a href="../">return to the game</a>.</p></noscript>
+    </section>
+  </main>
+  <footer class="page-footer">
+    <span>Curated by Bhavya and Kostuv</span>
+    <nav aria-label="Footer">
+      <a href="../about/">About &amp; contact</a>
+      <a href="../privacy/">Privacy</a>
+      <a href="https://www.instagram.com/play_cinemandali/" target="_blank" rel="noopener noreferrer">Instagram ↗</a>
+    </nav>
+  </footer>
+  <script type="module">
+    import {
+      dateKey, normalisePuzzle, restoreState, validateDataset
+    } from '../core.js';
+
+    const month = document.getElementById('archiveMonth');
+    const grid = document.getElementById('archiveGrid');
+    const status = document.getElementById('archiveStatus');
+    const empty = document.getElementById('archiveEmpty');
+    const retry = document.getElementById('archiveRetry');
+    const progress = document.getElementById('archiveProgress');
+    const home = new URL('../', location.href);
+    let entries = [];
+
+    const formatDate = day => new Intl.DateTimeFormat('en-IN', {
+      day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata'
+    }).format(new Date(day + 'T12:00:00+05:30'));
+
+    function render() {
+      const visible = entries.filter(([day]) => !month.value || day.startsWith(month.value));
+      grid.replaceChildren();
+      for (const [day, raw] of visible) {
+        let saved = null;
+        try {
+          saved = JSON.parse(localStorage.getItem('filmi.connections.v1.' + day + '.' + raw.id));
+        } catch {
+          progress.textContent = 'Saved progress could not be read. You can still play every puzzle below.';
+        }
+        const state = restoreState(normalisePuzzle(raw), day, false, saved);
+        const link = document.createElement('a');
+        const url = new URL(home);
+        url.searchParams.set('date', day);
+        link.href = url.href;
+        link.className = 'archive-card' + (state.status === 'won' ? ' is-complete' : '');
+        const show = document.createElement('span');
+        show.className = 'show-number';
+        show.textContent = 'SHOW ' + (raw.number || raw.id);
+        const date = document.createElement('strong');
+        date.textContent = formatDate(day);
+        const label = document.createElement('span');
+        label.className = 'puzzle-status';
+        label.textContent = state.status === 'won' ? '4/4 · Completed'
+          : state.status === 'lost' ? state.solved.length + '/4 · Finished'
+          : state.guesses.length ? 'Continue puzzle →' : 'Play this show →';
+        link.append(show, date, label);
+        grid.append(link);
+      }
+      empty.hidden = visible.length > 0;
+      status.textContent = visible.length + (visible.length === 1 ? ' puzzle' : ' puzzles') + ' available';
+    }
+
+    async function load() {
+      retry.hidden = true;
+      status.textContent = 'Loading the archive…';
+      try {
+        const response = await fetch(new URL('puzzles.json', home), {cache: 'no-store'});
+        if (!response.ok) throw new Error('Puzzle file could not load');
+        const data = validateDataset(await response.json());
+        const byDate = new Map();
+        let index = 0;
+        for (const raw of data.puzzles) {
+          if (raw.date) continue;
+          const day = new Date(Date.parse(data.startDate + 'T00:00:00Z') + index++ * 86400000)
+            .toISOString().slice(0, 10);
+          byDate.set(day, raw);
+        }
+        for (const raw of data.puzzles) {
+          if (raw.date) byDate.set(raw.date, raw);
+        }
+        entries = [...byDate].filter(([day]) => day <= dateKey())
+          .sort((a, b) => b[0].localeCompare(a[0]));
+        month.replaceChildren();
+        const all = document.createElement('option');
+        all.value = ''; all.textContent = 'All months';
+        month.append(all);
+        for (const value of new Set(entries.map(([day]) => day.slice(0, 7)))) {
+          const option = document.createElement('option');
+          option.value = value;
+          option.textContent = new Intl.DateTimeFormat('en-IN', {
+            month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata'
+          }).format(new Date(value + '-01T12:00:00+05:30'));
+          month.append(option);
+        }
+        month.disabled = false;
+        render();
+      } catch (error) {
+        console.error(error);
+        status.textContent = 'The archive could not be loaded. Please try again.';
+        retry.hidden = false;
+      }
+    }
+    month.addEventListener('change', render);
+    retry.addEventListener('click', load);
+    load();
+  </script>
+</body>
+</html>

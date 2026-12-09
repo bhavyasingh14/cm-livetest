@@ -2,6 +2,15 @@ import {COLORS, MAX_MISTAKES, createState, dateKey, evaluateGuess, millisecondsT
 
 const $ = id => document.getElementById(id);
 const PREFIX = 'filmi.connections.v1.';
+const requestedDate =
+  new URLSearchParams(location.search).get('date');
+
+const pageDate =
+  /^\d{4}-\d{2}-\d{2}$/.test(requestedDate || '')
+    ? requestedDate
+    : location.pathname.match(
+        /\/puzzles\/(\d{4}-\d{2}-\d{2})\/?$/
+      )?.[1] || null;
 const EMOJI = ['🎬', '📽️', '🎞️', '🎟️'];
 let dataset, puzzle, state, roundDate, preview = false, archive = false;
 let selected = new Set(), order = [], busy = false, lastDate = dateKey(), storageWorks = true;
@@ -27,7 +36,7 @@ function seededRandom(text) {
   return () => {seed += 0x6D2B79F5; let t = seed; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296;};
 }
 
-function loadRound(date = dateKey()) {
+function loadRound(date = pageDate || dateKey()) {
   const round = selectPuzzle(dataset, date);
   closeDialogs();
   if (!round) {showUnavailable(); return;}
